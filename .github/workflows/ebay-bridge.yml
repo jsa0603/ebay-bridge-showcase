@@ -1,0 +1,48 @@
+name: eBay Bridge
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Daily at ~14:00 UTC
+    - cron: "0 14 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run eBay search
+        env:
+          EBAY_APP_ID: ${{ secrets.EBAY_APP_ID }}
+          EBAY_CERT_ID: ${{ secrets.EBAY_CERT_ID }}
+          EBAY_POSTAL_CODE: ${{ secrets.EBAY_POSTAL_CODE }}
+        run: python3 scripts/ebay_search.py
+
+      - name: Run eBay offers
+        env:
+          EBAY_APP_ID: ${{ secrets.EBAY_APP_ID }}
+          EBAY_CERT_ID: ${{ secrets.EBAY_CERT_ID }}
+          EBAY_REFRESH_TOKEN: ${{ secrets.EBAY_REFRESH_TOKEN }}
+        run: python3 scripts/ebay_offers.py
+
+      - name: Commit results if changed
+        run: |
+          git config user.name "ebay-bridge bot"
+          git config user.email "ebay-bridge@users.noreply.github.com"
+          git add results/
+          if git diff --cached --quiet; then
+            echo "No result changes to commit."
+          else
+            git commit -m "Update eBay results ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+            git push
+          fi
